@@ -16,6 +16,7 @@ type HostArgs = {
   serviceType: string;
   instanceId: string;
   disableIPv6: boolean;
+  hostTarget?: string;
 };
 
 function parseBool(value: string | undefined): boolean {
@@ -32,6 +33,17 @@ function normalizeServiceType(raw: string): string {
     .replace(/\.$/, '');
 }
 
+function normalizeHostTarget(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  return trimmed.endsWith('.local') ? trimmed : `${trimmed}.local`;
+}
+
+function defaultServiceNameFromHostname(): string {
+  // Keep name human-readable; DNS target is controlled separately by hostTarget.
+  return os.hostname().replace(/\.local$/i, '');
+}
+
 // ---------------------------------------------------------------------------
 // CLI argument parsing (no external dependency)
 // ---------------------------------------------------------------------------
@@ -41,10 +53,13 @@ function parseArgs(): HostArgs {
   const envPort = Number(process.env.JOPLIN_DISCOVERY_PORT);
 
   let port = Number.isInteger(envPort) && envPort > 0 && envPort < 65536 ? envPort : 2080;
-  let name = process.env.JOPLIN_DISCOVERY_NAME || `Joplin Host (${os.hostname()})`;
+  let name = process.env.JOPLIN_DISCOVERY_NAME || `Joplin Host (${defaultServiceNameFromHostname()})`;
   let serviceType = normalizeServiceType(process.env.JOPLIN_DISCOVERY_SERVICE_TYPE || 'joplin-sync');
   let instanceId = process.env.JOPLIN_DISCOVERY_INSTANCE_ID || randomUUID();
   let disableIPv6 = parseBool(process.env.JOPLIN_DISCOVERY_IPV4_ONLY);
+  let hostTarget = process.env.JOPLIN_DISCOVERY_HOST_TARGET
+    ? normalizeHostTarget(process.env.JOPLIN_DISCOVERY_HOST_TARGET)
+    : undefined;
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--port' && args[i + 1]) {
@@ -66,10 +81,13 @@ function parseArgs(): HostArgs {
       i++;
     } else if (args[i] === '--ipv4-only') {
       disableIPv6 = true;
+    } else if (args[i] === '--host-target' && args[i + 1]) {
+      hostTarget = normalizeHostTarget(args[i + 1]);
+      i++;
     }
   }
 
-  return { port, name, serviceType, instanceId, disableIPv6 };
+  return { port, name, serviceType, instanceId, disableIPv6, hostTarget };
 }
 
 type NetworkAddressInfo = {
@@ -114,7 +132,7 @@ function formatNetworkAddresses(): string {
 // ---------------------------------------------------------------------------
 
 function main() {
-  const { port, name, serviceType, instanceId, disableIPv6 } = parseArgs();
+  const { port, name, serviceType, instanceId, disableIPv6, hostTarget } = parseArgs();
   const bonjour = new Bonjour();
   const txtRecord = {
     version: '1',
@@ -131,6 +149,7 @@ function main() {
   console.log(`  Port         : ${port}`);
   console.log(`  Instance ID  : ${instanceId}`);
   console.log(`  IPv6         : ${disableIPv6 ? 'disabled (IPv4-only mode)' : 'enabled (default)'}`);
+  console.log(`  Host target  : ${hostTarget || '(auto by bonjour-service)'}`);
   console.log(`  Hostname     : ${os.hostname()}`);
   console.log('  Interfaces   :');
   console.log(formatNetworkAddresses());
@@ -142,6 +161,7 @@ function main() {
     port,
     protocol: 'tcp',
     disableIPv6,
+    host: hostTarget,
     txt: txtRecord,
   });
 
@@ -162,6 +182,7 @@ function main() {
     console.log(`  Type        : _${serviceType}._tcp.local`);
     console.log(`  Port        : ${port}`);
     console.log(`  Instance ID : ${instanceId}`);
+    console.log(`  Host target : ${hostTarget || '(auto by bonjour-service)'}`);
     console.log(`  Hostname    : ${os.hostname()}`);
     console.log(`  IPv6        : ${disableIPv6 ? 'disabled (IPv4-only mode)' : 'enabled (default)'}`);
     console.log('  TXT record  :');
@@ -176,6 +197,7 @@ function main() {
       protocol: 'tcp',
       port,
       disableIPv6,
+      host: hostTarget,
       txt: txtRecord,
     })}`);
     console.log('------------------------------------------');

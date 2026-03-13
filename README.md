@@ -57,16 +57,18 @@ With options:
 ```bash
 npm run host -- --port 2080 --name "My Joplin Host"
 npm run host -- --service-type joplin-sync --instance-id demo-001
+npm run host -- --host-target my-host.local
 npm run host:ipv4 -- --name "My IPv4 Host"
 ```
 
-| Flag             | Default                    | Description                                           |
-|------------------|----------------------------|-------------------------------------------------------|
-| `--port`         | `2080`                     | Port to advertise                                     |
-| `--name`         | `Joplin Host (<hostname>)` | Service display name                                  |
-| `--service-type` | `joplin-sync`              | Service type (also accepts `_joplin-sync._tcp.local`) |
-| `--instance-id`  | random UUID each run       | Stable service instance ID                            |
-| `--ipv4-only`    | off                        | Disable IPv6 advertisement                            |
+| Flag             | Default                        | Description                                               |
+|------------------|--------------------------------|-----------------------------------------------------------|
+| `--port`         | `2080`                         | Port to advertise                                         |
+| `--name`         | `Joplin Host (<hostname>)`     | Service display name                                      |
+| `--service-type` | `joplin-sync`                  | Service type (also accepts `_joplin-sync._tcp.local`)     |
+| `--instance-id`  | random UUID each run           | Stable service instance ID                                |
+| `--host-target`  | auto (bonjour-service default) | Optional SRV hostname override (advanced troubleshooting) |
+| `--ipv4-only`    | off                            | Disable IPv6 advertisement                                |
 
 **Example output:**
 
@@ -117,6 +119,7 @@ Environment variables are also supported:
 - `JOPLIN_DISCOVERY_PORT` (host)
 - `JOPLIN_DISCOVERY_NAME` (host)
 - `JOPLIN_DISCOVERY_INSTANCE_ID` (host)
+- `JOPLIN_DISCOVERY_HOST_TARGET` (host)
 
 **Example output:**
 
