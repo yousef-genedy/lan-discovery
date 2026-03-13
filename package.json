@@ -1,0 +1,28 @@
+{
+  "name": "lan-discovery",
+  "version": "1.0.0",
+  "description": "Minimal mDNS LAN discovery spike with host and browse CLI modes",
+  "main": "index.js",
+  "scripts": {
+    "host": "tsx src/host.ts",
+    "host:ipv4": "tsx src/host.ts --ipv4-only",
+    "browse": "tsx src/browse.ts",
+    "browse:ipv4": "tsx src/browse.ts --ipv4-only",
+    "build": "tsc",
+    "host:built": "node dist/host.js",
+    "browse:built": "node dist/browse.js",
+    "test": "echo \"No tests in this spike\" && exit 0"
+  },
+  "keywords": ["mDNS", "bonjour", "zeroconf", "LAN", "discovery"],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "bonjour-service": "^1.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.4.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}
