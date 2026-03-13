@@ -60,13 +60,13 @@ npm run host -- --service-type joplin-sync --instance-id demo-001
 npm run host:ipv4 -- --name "My IPv4 Host"
 ```
 
-| Flag     | Default                     | Description          |
-|----------|-----------------------------|----------------------|
-| `--port` | `2080`                      | Port to advertise    |
-| `--name` | `Joplin Host (<hostname>)`  | Service display name |
-| `--service-type` | `joplin-sync` | Service type (also accepts `_joplin-sync._tcp.local`) |
-| `--instance-id` | random UUID each run | Stable service instance ID |
-| `--ipv4-only` | off | Disable IPv6 advertisement |
+| Flag             | Default                    | Description                                           |
+|------------------|----------------------------|-------------------------------------------------------|
+| `--port`         | `2080`                     | Port to advertise                                     |
+| `--name`         | `Joplin Host (<hostname>)` | Service display name                                  |
+| `--service-type` | `joplin-sync`              | Service type (also accepts `_joplin-sync._tcp.local`) |
+| `--instance-id`  | random UUID each run       | Stable service instance ID                            |
+| `--ipv4-only`    | off                        | Disable IPv6 advertisement                            |
 
 **Example output:**
 
@@ -254,15 +254,3 @@ Try running without `sudo`; mDNS on macOS does not require elevated privileges.
 
 Uses [`bonjour-service`](https://github.com/nicholasgasior/bonjour-service) — a pure-JS,
 zero-native-dependency mDNS implementation for Node.js. No build tools or native bindings required.
-
----
-
-## Scope & Next Steps
-
-This spike only validates **discovery**. The full Joplin LAN Sync design would add:
-
-- [ ] Manual host entry (planned as the initial pairing mechanism)
-- [ ] Auto-discovery using this spike as reference
-- [ ] Pairing / authentication
-- [ ] Sync protocol over the discovered connection
-
