@@ -25,12 +25,12 @@ TXT record   : version=1, instanceId=<random-uuid>, app=joplin, mode=host
 
 ## Requirements
 
-- **Node.js** ≥ 18 (uses `crypto.randomUUID` and ESM-compatible CommonJS)
+- **Node.js** >= 18 (uses `crypto.randomUUID` and ESM-compatible CommonJS)
 - **npm** ≥ 8
 - Both devices must be on the **same Wi-Fi / LAN** subnet
-- macOS: works out of the box (mDNS is handled by the OS multicast stack)
-- Linux: works out of the box via the Node.js UDP multicast implementation
-- Windows: works out of the box; Windows Firewall may block multicast on first run — allow it when prompted
+- macOS: built-in mDNS stack via `mDNSResponder`
+- Linux: UDP multicast must be allowed; `avahi-daemon` is optional for this Node-based approach but useful as an OS-level verifier (`avahi-browse`)
+- Windows: works out of the box; Windows Firewall may block multicast on first run - allow it when prompted
 
 ---
 
@@ -99,16 +99,21 @@ With options:
 ```bash
 npm run browse -- --service-type joplin-sync
 npm run browse:ipv4
+npm run browse -- --query-interval-ms 3000 --startup-grace-ms 15000
 ```
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--service-type` | `joplin-sync` | Service type to browse |
 | `--ipv4-only` | off | Show IPv4 addresses only |
+| `--query-interval-ms` | `5000` | Actively send browse query every N ms |
+| `--startup-grace-ms` | `12000` | Print troubleshooting hint if nothing discovered after N ms |
 
 Environment variables are also supported:
 - `JOPLIN_DISCOVERY_SERVICE_TYPE`
 - `JOPLIN_DISCOVERY_IPV4_ONLY=1`
+- `JOPLIN_DISCOVERY_QUERY_INTERVAL_MS=5000` (browse)
+- `JOPLIN_DISCOVERY_STARTUP_GRACE_MS=12000` (browse)
 - `JOPLIN_DISCOVERY_PORT` (host)
 - `JOPLIN_DISCOVERY_NAME` (host)
 - `JOPLIN_DISCOVERY_INSTANCE_ID` (host)
@@ -185,20 +190,20 @@ the browser detects the loss after the TTL expires — typically ~5 seconds).
 
 ### Test across two machines on the same Wi-Fi / LAN
 
-**Machine A** (the host):
+**Machine A** (host, recommended first pass):
 
 ```bash
-npm run host -- --name "Machine A"
+npm run host -- --name "Machine A" --ipv4-only
 ```
 
-**Machine B** (the browser):
+**Machine B** (browser, recommended first pass):
 
 ```bash
-npm run browse
+npm run browse -- --ipv4-only --query-interval-ms 3000
 ```
 
-Machine B will log Machine A's service name, IP address, port, and TXT metadata.
-No special configuration is needed as long as both machines are on the same subnet.
+Machine B should log `SERVICE FOUND` (or `SERVICE UPDATED`) within a few seconds.
+If not, keep both running for at least 20-30 seconds while checking packet capture in troubleshooting.
 
 ---
 
@@ -230,23 +235,33 @@ No special configuration is needed as long as both machines are on the same subn
    If the machine has both Wi-Fi and Ethernet active, `bonjour-service` may bind to
    the wrong interface. Disconnect the unused interface and retry.
 
-6. **Linux: avahi-daemon conflict?**
-   If `avahi-daemon` is running and bound to port 5353, it may conflict.
-   Either stop avahi (`sudo systemctl stop avahi-daemon`) or configure it to coexist.
+6. **Linux: avahi-daemon check (optional but useful)?**
+   This project uses Node.js sockets (`bonjour-service`) and does not require Avahi.
+   Still, Avahi tools can help verify your LAN publishes/queries:
+   - install tools: `sudo apt install avahi-utils`
+   - browse all mDNS services: `avahi-browse -art`
 
-### Service shows up but disappears immediately
+7. **Slow discovery or no events for >10s?**
+   mDNS is multicast and may be dropped on noisy networks.
+   Use active re-query mode in browser:
+   - `npm run browse -- --query-interval-ms 3000`
+   - optionally force IPv4: `npm run browse -- --ipv4-only --query-interval-ms 3000`
 
-This is normal behaviour if the host process exits (or is killed with `Ctrl+C`).
-The service sends an mDNS "goodbye" packet (TTL = 0) on graceful shutdown.
-If the host is hard-killed, the browser may show the service as up for up to ~5 seconds
-until the cached record expires.
+## Optional packet capture (most decisive check)
 
-### `EACCES` or `EADDRINUSE` on port 5353
+Linux:
 
-Another process has port 5353 open. On macOS, this is `mDNSResponder`.
-`bonjour-service` hooks into the OS multicast socket and does **not** need to own
-port 5353 exclusively — this error usually means running as a restricted user.
-Try running without `sudo`; mDNS on macOS does not require elevated privileges.
+```bash
+sudo tcpdump -n -i any udp port 5353
+```
+
+macOS (replace `en0` if needed):
+
+```bash
+sudo tcpdump -n -i en0 udp port 5353
+```
+
+You should see packets to `224.0.0.251:5353` while host and browse are running.
 
 ---
 

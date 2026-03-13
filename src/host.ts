@@ -72,6 +72,43 @@ function parseArgs(): HostArgs {
   return { port, name, serviceType, instanceId, disableIPv6 };
 }
 
+type NetworkAddressInfo = {
+  interface: string;
+  family: string;
+  address: string;
+  netmask: string;
+  internal: boolean;
+};
+
+function listNetworkAddresses(): NetworkAddressInfo[] {
+  const interfaces = os.networkInterfaces();
+  const output: NetworkAddressInfo[] = [];
+
+  for (const [ifName, addresses] of Object.entries(interfaces)) {
+    if (!addresses) continue;
+    for (const addr of addresses) {
+      output.push({
+        interface: ifName,
+        family: addr.family,
+        address: addr.address,
+        netmask: addr.netmask,
+        internal: addr.internal,
+      });
+    }
+  }
+
+  return output;
+}
+
+function formatNetworkAddresses(): string {
+  const addresses = listNetworkAddresses().filter((addr) => !addr.internal);
+  if (addresses.length === 0) return '  (no non-internal interfaces detected)';
+
+  return addresses
+    .map((addr) => `  - ${addr.interface}: ${addr.family} ${addr.address} (netmask ${addr.netmask})`)
+    .join('\n');
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -79,6 +116,25 @@ function parseArgs(): HostArgs {
 function main() {
   const { port, name, serviceType, instanceId, disableIPv6 } = parseArgs();
   const bonjour = new Bonjour();
+  const txtRecord = {
+    version: '1',
+    instanceId,
+    app: 'joplin',
+    mode: 'host',
+  };
+
+  console.log('\n[host] Joplin LAN Discovery - Host Mode');
+  console.log('------------------------------------------');
+  console.log(`  Startup time : ${new Date().toISOString()}`);
+  console.log(`  Service type : _${serviceType}._tcp.local`);
+  console.log(`  Name         : ${name}`);
+  console.log(`  Port         : ${port}`);
+  console.log(`  Instance ID  : ${instanceId}`);
+  console.log(`  IPv6         : ${disableIPv6 ? 'disabled (IPv4-only mode)' : 'enabled (default)'}`);
+  console.log(`  Hostname     : ${os.hostname()}`);
+  console.log('  Interfaces   :');
+  console.log(formatNetworkAddresses());
+  console.log('------------------------------------------');
 
   const service = bonjour.publish({
     name,
@@ -86,15 +142,20 @@ function main() {
     port,
     protocol: 'tcp',
     disableIPv6,
-    txt: {
-      version: '1',
-      instanceId,
-      app: 'joplin',
-      mode: 'host',
-    },
+    txt: txtRecord,
   });
 
+  let isAdvertised = false;
+  const startupWarningTimer = setTimeout(() => {
+    if (!isAdvertised) {
+      console.warn('[host] Warning: publish("up") not observed yet. This can happen with blocked multicast, wrong interface, VPN, or AP isolation.');
+    }
+  }, 8000);
+
   service.on('up', () => {
+    isAdvertised = true;
+    clearTimeout(startupWarningTimer);
+
     console.log('\n[host] Service advertised successfully');
     console.log('------------------------------------------');
     console.log(`  Name        : ${name}`);
@@ -108,12 +169,25 @@ function main() {
     console.log(`    instanceId= ${instanceId}`);
     console.log('    app       = joplin');
     console.log('    mode      = host');
+    console.log('  Raw publish :');
+    console.log(`    ${JSON.stringify({
+      name,
+      type: serviceType,
+      protocol: 'tcp',
+      port,
+      disableIPv6,
+      txt: txtRecord,
+    })}`);
     console.log('------------------------------------------');
     console.log('\n[host] Advertising on LAN. Press Ctrl+C to stop.\n');
   });
 
-  service.on('error', (err: Error) => {
-    console.error('[host] Service error:', err.message);
+  service.on('error', (err: Error & { code?: string }) => {
+    clearTimeout(startupWarningTimer);
+    console.error('[host] Service error event received');
+    console.error(`  message: ${err.message}`);
+    if (err.code) console.error(`  code   : ${err.code}`);
+    if (err.stack) console.error(`  stack  : ${err.stack}`);
   });
 
   // ---------------------------------------------------------------------------
@@ -121,7 +195,8 @@ function main() {
   // ---------------------------------------------------------------------------
 
   function shutdown(signal: string) {
-    console.log(`\n[host] Received ${signal}. Unpublishing service and shutting down…`);
+    clearTimeout(startupWarningTimer);
+    console.log(`\n[host] Received ${signal}. Unpublishing service and shutting down...`);
     bonjour.unpublishAll(() => {
       bonjour.destroy(() => {
         console.log('[host] Done. Goodbye.');
